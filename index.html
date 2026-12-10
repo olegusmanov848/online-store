@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<link rel="icon" type="image/png" href="/online-store/5.png">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Мини-магазин — React</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --text:#1c2333; --muted:#5b6577; --accent:#2f6fed; --border:#e3e7ef; --danger:#e05a5a; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Segoe UI",Arial,sans-serif; background:var(--bg); color:var(--text); }
+  .header { position:sticky; top:0; background:var(--card); border-bottom:1px solid var(--border); z-index:10; }
+  .header-inner { max-width:1000px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  .logo { font-weight:800; font-size:20px; color:var(--accent); }
+  .search { flex:1; min-width:180px; }
+  .search input { width:100%; padding:10px 14px; border:1px solid var(--border); border-radius:10px; font-size:14px; outline:none; }
+  .search input:focus { border-color:var(--accent); }
+  .cart-btn { position:relative; background:var(--accent); color:#fff; border:none; border-radius:10px; padding:10px 18px; font-weight:600; cursor:pointer; }
+  .cart-badge { position:absolute; top:-8px; right:-8px; background:var(--danger); color:#fff; border-radius:50%; width:22px; height:22px; font-size:12px; line-height:22px; }
+  .main { max-width:1000px; margin:0 auto; padding:20px; }
+  .controls { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  select { padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); font-size:14px; }
+  .cats { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .cats button { padding:7px 14px; border-radius:20px; border:1px solid var(--border); background:var(--card); color:var(--muted); cursor:pointer; font-size:13px; }
+  .cats button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:14px; }
+  .product { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .product img { width:100%; aspect-ratio:1/1; object-fit:contain; padding:12px; background:#fff; cursor:pointer; }
+  .product .info { padding:12px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .product .title { font-size:14px; font-weight:600; line-height:1.35; }
+  .product .cat { color:var(--muted); font-size:12px; }
+  .price-row { display:flex; align-items:center; justify-content:space-between; margin-top:auto; }
+  .price { font-weight:700; font-size:16px; }
+  .add-btn { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:13px; }
+  .add-btn:disabled { background:var(--border); cursor:default; }
+  .status, .error { text-align:center; color:var(--muted); padding:40px 0; }
+  .error { color:var(--danger); }
+  .load-more { display:block; margin:24px auto; padding:10px 24px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  /* Корзина */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:20; display:flex; justify-content:flex-end; }
+  .drawer { width:100%; max-width:400px; background:var(--card); height:100%; padding:20px; overflow:auto; box-shadow:-4px 0 20px rgba(0,0,0,.15); }
+  .drawer h2 { margin-bottom:16px; }
+  .cart-item { display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--border); }
+  .cart-item img { width:52px; height:52px; object-fit:contain; }
+  .cart-item .t { flex:1; font-size:13px; }
+  .qty { display:flex; align-items:center; gap:8px; }
+  .qty button { width:26px; height:26px; border-radius:6px; border:1px solid var(--border); background:var(--card); cursor:pointer; font-weight:700; }
+  .total-row { display:flex; justify-content:space-between; font-weight:700; font-size:17px; margin:16px 0; }
+  .checkout-btn { width:100%; padding:12px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; font-size:15px; }
+  .checkout-btn:disabled { background:var(--border); cursor:default; }
+  .success { text-align:center; padding:40px 10px; }
+  .success h2 { margin-bottom:10px; }
+  .success p { color:var(--muted); margin-bottom:16px; }
+  .link-btn { background:transparent; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:8px 16px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const API = "https://dummyjson.com";
+const CART_KEY = "store-cart";
+const ORDERS_KEY = "store-orders";
+
+function loadJSON(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; }
+  catch { return fallback; }
+}
+
+function App() {
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [category, setCategory] = useState("all");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("default"); // default | price-asc | price-desc | rating
+  const [skip, setSkip] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [status, setStatus] = useState("loading");
+  const [cart, setCart] = useState(() => loadJSON(CART_KEY, []));
+  const [cartOpen, setCartOpen] = useState(false);
+  const [orderDone, setOrderDone] = useState(null);
+  const queryRef = useRef(query);
+  queryRef.current = query;
+
+  // Сохраняем корзину
+  useEffect(() => { localStorage.setItem(CART_KEY, JSON.stringify(cart)); }, [cart]);
+
+  // Категории
+  useEffect(() => {
+    fetch(API + "/products/categories")
+      .then(r => r.json())
+      .then(setCategories)
+      .catch(() => {});
+  }, []);
+
+  // Товары: при смене фильтров — загрузка с нуля, при «Показать ещё» — дозагрузка
+  useEffect(() => {
+    let url;
+    const skipVal = 0;
+    if (query.trim()) url = `${API}/products/search?q=${encodeURIComponent(query.trim())}&limit=12&skip=${skipVal}`;
+    else if (category !== "all") url = `${API}/products/category/${category}?limit=12&skip=${skipVal}`;
+    else url = `${API}/products?limit=12&skip=${skipVal}`;
+
+    setStatus("loading");
+    fetch(url)
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(data => {
+        let list = data.products;
+        if (sort === "price-asc") list = [...list].sort((a, b) => a.price - b.price);
+        if (sort === "price-desc") list = [...list].sort((a, b) => b.price - a.price);
+        if (sort === "rating") list = [...list].sort((a, b) => b.rating - a.rating);
+        setProducts(list);
+        setTotal(data.total);
+        setSkip(skipVal);
+        setStatus(list.length ? "ok" : "empty");
+      })
+      .catch(() => setStatus("error"));
+  }, [category, sort]);
+
+  // Поиск с дебаунсом
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!query.trim() && category === "all") { /* перезагрузим базовый список */ }
+      let url;
+      if (query.trim()) url = `${API}/products/search?q=${encodeURIComponent(query.trim())}&limit=12&skip=0`;
+      else if (category !== "all") url = `${API}/products/category/${category}?limit=12&skip=0`;
+      else url = `${API}/products?limit=12&skip=0`;
+      setStatus("loading");
+      fetch(url)
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+        .then(data => {
+          let list = data.products;
+          if (sort === "price-asc") list = [...list].sort((a, b) => a.price - b.price);
+          if (sort === "price-desc") list = [...list].sort((a, b) => b.price - a.price);
+          if (sort === "rating") list = [...list].sort((a, b) => b.rating - a.rating);
+          setProducts(list);
+          setTotal(data.total);
+          setSkip(0);
+          setStatus(list.length ? "ok" : "empty");
+        })
+        .catch(() => setStatus("error"));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  function loadMore() {
+    const nextSkip = skip + 12;
+    let url;
+    if (query.trim()) url = `${API}/products/search?q=${encodeURIComponent(query.trim())}&limit=12&skip=${nextSkip}`;
+    else if (category !== "all") url = `${API}/products/category/${category}?limit=12&skip=${nextSkip}`;
+    else url = `${API}/products?limit=12&skip=${nextSkip}`;
+    setStatus("loading-more");
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        setProducts(prev => [...prev, ...data.products]);
+        setSkip(nextSkip);
+        setStatus("ok");
+      })
+      .catch(() => setStatus("error"));
+  }
+
+  function addToCart(p) {
+    setCart(prev => {
+      const found = prev.find(i => i.id === p.id);
+      if (found) return prev.map(i => i.id === p.id ? { ...i, qty: i.qty + 1 } : i);
+      return [...prev, { id: p.id, title: p.title, price: p.price, thumbnail: p.thumbnail, qty: 1 }];
+    });
+  }
+
+  function changeQty(id, delta) {
+    setCart(prev =>
+      prev.map(i => i.id === id ? { ...i, qty: i.qty + delta } : i)
+          .filter(i => i.qty > 0)
+    );
+  }
+
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+  const cartTotal = cart.reduce((s, i) => s + i.qty * i.price, 0);
+
+  function checkout() {
+    const order = {
+      id: Date.now(),
+      items: cart.map(i => ({ ...i })),
+      total: cartTotal,
+      date: new Date().toLocaleString("ru-RU")
+    };
+    const orders = loadJSON(ORDERS_KEY, []);
+    localStorage.setItem(ORDERS_KEY, JSON.stringify([...orders, order]));
+    setOrderDone(order);
+    setCart([]);
+    setCartOpen(false);
+  }
+
+  return (
+    <div>
+      <header className="header">
+        <div className="header-inner">
+          <div className="logo">🛒 Мини-магазин</div>
+          <div className="search">
+            <input placeholder="Поиск товара…" value={query} onChange={e => setQuery(e.target.value)} />
+          </div>
+          <button className="cart-btn" onClick={() => setCartOpen(true)}>
+            Корзина
+            {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+          </button>
+        </div>
+      </header>
+
+      <main className="main">
+        <div className="cats">
+          <button className={category === "all" ? "active" : ""} onClick={() => setCategory("all")}>Все</button>
+          {categories.map(c => (
+            <button key={c.slug} className={category === c.slug ? "active" : ""} onClick={() => setCategory(c.slug)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+
+        <div className="controls">
+          <select value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="default">По умолчанию</option>
+            <option value="price-asc">Цена: сначала дешевле</option>
+            <option value="price-desc">Цена: сначала дороже</option>
+            <option value="rating">По рейтингу</option>
+          </select>
+          <span style={{ color: "var(--muted)", fontSize: 14, alignSelf: "center" }}>
+            Найдено: {total}
+          </span>
+        </div>
+
+        {status === "loading" && <div className="status">Загрузка…</div>}
+        {status === "error" && <div className="error">Ошибка загрузки товаров</div>}
+        {status === "empty" && <div className="status">Товары не найдены</div>}
+
+        <div className="grid">
+          {products.map(p => (
+            <div className="product" key={p.id}>
+              <img src={p.thumbnail} alt={p.title} />
+              <div className="info">
+                <div className="title">{p.title}</div>
+                <div className="cat">{p.category} · ★ {p.rating.toFixed(1)}</div>
+                <div className="price-row">
+                  <span className="price">${p.price}</span>
+                  <button className="add-btn" onClick={() => addToCart(p)}>В корзину</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {status === "ok" && products.length < total &&
+          <button className="load-more" onClick={loadMore}>Показать ещё</button>}
+
+        {orderDone && (
+          <div className="success">
+            <h2>✅ Заказ №{orderDone.id} оформлен</h2>
+            <p>Сумма: ${orderDone.total.toFixed(2)}. Данные заказа сохранены в истории.</p>
+            <button className="link-btn" onClick={() => setOrderDone(null)}>Продолжить покупки</button>
+          </div>
+        )}
+      </main>
+
+      {cartOpen && (
+        <div className="overlay" onClick={() => setCartOpen(false)}>
+          <div className="drawer" onClick={e => e.stopPropagation()}>
+            <h2>Корзина</h2>
+            {cart.length === 0 && <p style={{ color: "var(--muted)" }}>Корзина пуста</p>}
+            {cart.map(i => (
+              <div className="cart-item" key={i.id}>
+                <img src={i.thumbnail} alt={i.title} />
+                <div className="t">{i.title}<br /><b>${(i.price * i.qty).toFixed(2)}</b></div>
+                <div className="qty">
+                  <button onClick={() => changeQty(i.id, -1)}>−</button>
+                  <span>{i.qty}</span>
+                  <button onClick={() => changeQty(i.id, 1)}>+</button>
+                </div>
+              </div>
+            ))}
+            {cart.length > 0 && (
+              <div>
+                <div className="total-row"><span>Итого:</span><span>${cartTotal.toFixed(2)}</span></div>
+                <button className="checkout-btn" onClick={checkout}>Оформить заказ</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
